@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TOP SECRET FAX // ATTN: Alexander (2026-12-25)</title>
+  <meta name="description" content="3D Trans-Pacific Thermal Fax Transmission from Evil Mi Mi HQ to Alexander — December 25, 2026." />
+  <meta name="theme-color" content="#110f0d" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23110f0d'/%3E%3Crect x='4.5' y='4.5' width='23' height='23' rx='5.5' fill='none' stroke='%23e2b46b' stroke-width='1.8'/%3E%3Cpath d='M10 11.5h12M10 16h9M10 20.5h6' stroke='%23f4ede0' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='20.5' r='2' fill='%234cc97a'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ======================================================================
+       100% FULL-BLEED UNOBSTRUCTED 3D STUDIO VIEWPORT
+       ====================================================================== -->
+  <main class="fax-3d-viewport" id="fax3dStage">
+    <canvas id="fax3dCanvas" aria-label="3D Retro Thermal Fax Machine on Desk"></canvas>
+  </main>
+
+  <!-- Whisper-Light Cursor Hover Micro-Hint (invisible when idle & on touch) -->
+  <div class="cursor-hint" id="cursorHint" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- ======================================================================
+       BORDERLESS 3D BIRTHDAY CAKE RITUAL PROMPT (PAGE 6 ACTIVE ONLY)
+       ====================================================================== -->
+  <section class="cake-ritual-overlay" id="cakeRitualOverlay" hidden aria-live="polite" aria-label="Birthday Cake Ritual">
+    <div class="cake-ritual-inner">
+      <div class="mic-pill" id="micPill" hidden>
+        <span class="mic-dot" aria-hidden="true"></span>
+        <span class="mic-label">MIC LISTENING</span>
+        <span class="mic-bar-track" aria-hidden="true"><i class="mic-bar-fill" id="micBarFill"></i></span>
+      </div>
+
+      <p class="cake-prompt-main" id="cakePromptMain">
+        许个愿，对着麦克风吹灭蜡烛吧 · Make a wish &amp; blow out the candles
+      </p>
+
+      <p class="cake-prompt-fallback" id="cakePromptFallback" hidden>
+        没有检测到吹气？也可以直接轻点蜡烛火苗熄灭哦 · Tap the candle flames
+      </p>
+
+      <p class="cake-prompt-mic-link" id="cakePromptMicLink" hidden>
+        <button type="button" class="cake-text-link" id="btnEnableMicText">
+          点击开启麦克风吹气 · Enable Mic to Blow
+        </button>
+      </p>
+
+      <div class="cake-controls-row">
+        <button type="button" class="cake-action-btn" id="btnReplayVoice" title="播放或暂停生日语音">
+          <span class="cake-voice-dot" aria-hidden="true"></span>
+          <span id="voiceStatusLabel">语音播放</span>
+        </button>
+
+        <button type="button" class="cake-action-btn" id="btnRelight3D" hidden>
+          重新点亮
+        </button>
+
+        <button type="button" class="cake-action-btn cake-action-exit" id="btnExitCake">
+          返回传真桌面 · ESC
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       FULL-SCREEN RAW HD HANDWRITTEN LETTER LIGHTBOX (PAGE 7 ARCHIVE ONLY)
+       ====================================================================== -->
+  <div class="lightbox" id="hdLightbox" hidden aria-modal="true" role="dialog" aria-label="HD Color Handwritten Letter Archive">
+    <div class="lightbox-bar">
+      <div class="lightbox-bar-inner">
+        <div class="lightbox-title">
+          <span class="lb-dot" aria-hidden="true"></span>
+          <span>HD COLOR ARCHIVE · FULL MANUSCRIPT</span>
+        </div>
+        <div class="lightbox-controls">
+          <a class="lb-btn lb-btn-download" href="assets/letter-hd-full.jpg" download="Alexander_Birthday_Letter_HD_Color.jpg">
+            ⬇ 保存高清原图 / Save HD
+          </a>
+          <button type="button" class="lb-btn lb-btn-close" id="btnCloseLightbox" aria-label="Close HD Archive">
+            ✕ 关闭
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="lightbox-scroll">
+      <img
+        src="assets/letter-hd-full.jpg"
+        alt="Complete HD color handwritten letter from Evil Mi Mi to Alexander"
+        class="lightbox-img"
+        loading="lazy"
+      />
+    </div>
+  </div>
+
+  <!-- Optional Custom Birthday Voice Track (preload="none" avoids 404 probes on load) -->
+  <audio id="birthdayAudio" preload="none">
+    <source src="assets/birthday-song.m4a" type="audio/mp4" />
+    <source src="assets/birthday-song.mp3" type="audio/mpeg" />
+    <source src="assets/birthday-song.wav" type="audio/wav" />
+  </audio>
+
+  <!-- Celebration Confetti Layer -->
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <script type="module" src="fax3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

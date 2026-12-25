@@ -48,6 +48,8 @@
   let micListening = false;
   let customSongFailed = false;
   let fallbackHintTimer = null;
+  let cakeAutoReturnTimer = null;
+  let voiceFadeRafId = null;
 
   // Page 7 Voucher & Confetti state
   let voucherClaimed = false;
@@ -775,25 +777,73 @@
     }
   }
 
-  function stopBirthdayVoice() {
+  function clearCakeAutoReturnTimer() {
+    if (cakeAutoReturnTimer) {
+      clearTimeout(cakeAutoReturnTimer);
+      cakeAutoReturnTimer = null;
+    }
+  }
+
+  function cancelVoiceFade() {
+    if (voiceFadeRafId !== null) {
+      cancelAnimationFrame(voiceFadeRafId);
+      voiceFadeRafId = null;
+    }
+  }
+
+  function stopBirthdayVoice({ fadeMs = 0 } = {}) {
     voicePlayId++;
+    cancelVoiceFade();
     if (fallbackMelodyTimer) {
       clearTimeout(fallbackMelodyTimer);
       fallbackMelodyTimer = null;
-    }
-    if (birthdayAudio && !birthdayAudio.paused) {
-      birthdayAudio.pause();
     }
     btnReplayVoice?.classList.remove("playing");
     if (voiceStatusLabel) {
       voiceStatusLabel.textContent = defaultVoiceLabel;
     }
+    if (!birthdayAudio || birthdayAudio.paused) {
+      if (birthdayAudio) birthdayAudio.volume = 1;
+      return;
+    }
+    if (fadeMs > 0) {
+      const startVol = birthdayAudio.volume;
+      const startTs = performance.now();
+      const fadeMyId = voicePlayId;
+      const step = (now) => {
+        if (fadeMyId !== voicePlayId) return;
+        const t = Math.min(1, (now - startTs) / fadeMs);
+        birthdayAudio.volume = Math.max(0, startVol * (1 - t));
+        if (t < 1 && !birthdayAudio.paused) {
+          voiceFadeRafId = requestAnimationFrame(step);
+        } else {
+          voiceFadeRafId = null;
+          birthdayAudio.pause();
+          birthdayAudio.volume = 1;
+        }
+      };
+      voiceFadeRafId = requestAnimationFrame(step);
+    } else {
+      birthdayAudio.pause();
+      birthdayAudio.volume = 1;
+    }
+  }
+
+  function dismissCakeToPaperView({ wished, keepVoiceLooping = false } = {}) {
+    clearCakeAutoReturnTimer();
+    setCakeOverlayVisible(false);
+    stopMicBlow();
+    clearFallbackTimer();
+    if (!keepVoiceLooping) {
+      stopBirthdayVoice({ fadeMs: 650 });
+    }
+    window.FaxMachine3D?.dismissCakeToPaper?.({ wished });
   }
 
   function syncCakePromptForLitCount(lit) {
     if (lit <= 0) {
       if (cakePromptMain) {
-        cakePromptMain.textContent = "★ Happy Birthday, Alexander · 愿望已签收 ★";
+        cakePromptMain.textContent = "★ Happy Birthday, Alexander · 愿望已签收 · 即将返回纸面 ★";
         cakePromptMain.classList.add("wished");
       }
       if (cakePromptFallback) cakePromptFallback.hidden = true;
@@ -812,6 +862,7 @@
   }
 
   function onCakeRitualEntered() {
+    clearCakeAutoReturnTimer();
     setCakeOverlayVisible(true);
     playBirthdayVoice({ restart: true });
 
@@ -831,11 +882,12 @@
     }
   }
 
-  function onCakeRitualExited() {
+  function onCakeRitualExited({ fadeVoice = true } = {}) {
+    clearCakeAutoReturnTimer();
     setCakeOverlayVisible(false);
     stopMicBlow();
     clearFallbackTimer();
-    stopBirthdayVoice();
+    stopBirthdayVoice({ fadeMs: fadeVoice ? 650 : 0 });
   }
 
   function inspectPage(pageNum) {
@@ -849,20 +901,25 @@
     const prevPage = inspectedPage;
     inspectedPage = clampedPage;
 
-    window.FaxMachine3D?.inspectSheet?.(clampedPage);
-
     if (clampedPage === 6) {
-      if (prevPage !== 6) {
-        onCakeRitualEntered();
-      } else {
-        setCakeOverlayVisible(true);
+      // If returning to Page 6 after all candles were already blown out, open the cake fresh & relit
+      if (
+        typeof window.FaxMachine3D?.getLitCandleCount === "function" &&
+        window.FaxMachine3D.getLitCandleCount() === 0
+      ) {
+        window.FaxMachine3D.relightAllCandles?.();
       }
-    } else if (prevPage === 6) {
-      onCakeRitualExited();
+      window.FaxMachine3D?.inspectSheet?.(6, { showCake: true });
+      onCakeRitualEntered();
     } else {
-      setCakeOverlayVisible(false);
-      stopMicBlow();
-      clearFallbackTimer();
+      window.FaxMachine3D?.inspectSheet?.(clampedPage);
+      if (prevPage === 6) {
+        onCakeRitualExited({ fadeVoice: true });
+      } else {
+        setCakeOverlayVisible(false);
+        stopMicBlow();
+        clearFallbackTimer();
+      }
     }
   }
 
@@ -931,6 +988,7 @@
   async function playBirthdayVoice({ restart = false } = {}) {
     if (!soundEnabled) return;
     const myVoiceId = ++voicePlayId;
+    cancelVoiceFade();
 
     if (fallbackMelodyTimer) {
       clearTimeout(fallbackMelodyTimer);
@@ -939,6 +997,8 @@
 
     if (birthdayAudio && hasConfiguredAudioSources() && !customSongFailed) {
       try {
+        birthdayAudio.loop = true;
+        birthdayAudio.volume = 1;
         if (restart && birthdayAudio.readyState >= 1) {
           birthdayAudio.currentTime = 0;
         }
@@ -992,6 +1052,15 @@
       stopMicBlow();
       syncCakePromptForLitCount(0);
       launchConfetti();
+
+      // Celebrate smoke & confetti briefly, then automatically lower the 3D cake and return to the paper page!
+      clearCakeAutoReturnTimer();
+      cakeAutoReturnTimer = setTimeout(() => {
+        cakeAutoReturnTimer = null;
+        if (inspectedPage === 6 && window.FaxMachine3D?.isCakeActive?.()) {
+          dismissCakeToPaperView({ wished: true, keepVoiceLooping: true });
+        }
+      }, 2500);
     } else {
       syncCakePromptForLitCount(remainingLit);
     }
@@ -1118,6 +1187,7 @@
 
   if (btnRelight3D) {
     btnRelight3D.addEventListener("click", () => {
+      clearCakeAutoReturnTimer();
       window.FaxMachine3D?.relightAllCandles?.();
       syncCakePromptForLitCount(3);
       if (cakePromptFallback) cakePromptFallback.hidden = true;
@@ -1145,7 +1215,13 @@
   }
 
   if (btnExitCake) {
-    btnExitCake.addEventListener("click", () => exitInspectMode());
+    btnExitCake.addEventListener("click", () => {
+      if (inspectedPage === 6 && window.FaxMachine3D?.isCakeActive?.()) {
+        dismissCakeToPaperView({ keepVoiceLooping: true });
+      } else {
+        exitInspectMode();
+      }
+    });
   }
 
   window.addEventListener("pagehide", stopMicBlow);
@@ -1457,6 +1533,19 @@
         break;
       }
 
+      case "summonCake": {
+        if (isFeeding || inspectedPage !== 6) return;
+        if (
+          typeof window.FaxMachine3D?.getLitCandleCount === "function" &&
+          window.FaxMachine3D.getLitCandleCount() === 0
+        ) {
+          window.FaxMachine3D.relightAllCandles?.();
+        }
+        window.FaxMachine3D?.summonCake?.();
+        onCakeRitualEntered();
+        break;
+      }
+
       case "openLightbox": {
         openLightbox();
         break;
@@ -1525,6 +1614,9 @@
       if (lightboxOpen || (hdLightbox && !hdLightbox.hidden)) {
         e.preventDefault();
         closeLightbox();
+      } else if (inspectedPage === 6 && window.FaxMachine3D?.isCakeActive?.()) {
+        e.preventDefault();
+        dismissCakeToPaperView({ keepVoiceLooping: true });
       } else if (inspectedPage !== null) {
         e.preventDefault();
         exitInspectMode();

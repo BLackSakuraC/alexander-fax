@@ -160,6 +160,8 @@ const state = {
 
   // Unified 3D inspection & desk-mounted 3D cake (Page 6)
   inspectedPage: null, // null | 1..7
+  cakeActive: false, // true only while 3D cake is raised over Page 6
+  cakeWished: false, // true once all 3 candles have been blown out
   inspectPanZ: 0,
   inspectPanZTarget: 0,
   inspectZoom: 1.0,
@@ -1896,11 +1898,32 @@ function renderSheetCanvas(pageNum) {
 
     ctx.fillStyle = "rgba(248, 228, 188, 0.94)";
     ctx.font = "600 35px 'Noto Serif SC', 'Noto Sans SC', serif";
-    ctx.fillText("点击唤出 3D 生日蛋糕 & 吹蜡烛", W * 0.5, by + bh - 150);
+    ctx.fillText(
+      state.cakeWished ? "★ 愿望已签收 · 点击再次点亮 3D 蛋糕 ★" : "点击唤出 3D 生日蛋糕 & 吹蜡烛",
+      W * 0.5,
+      by + bh - 150
+    );
 
     ctx.fillStyle = "rgba(224, 186, 118, 0.72)";
     ctx.font = "600 22px 'IBM Plex Mono', monospace";
-    ctx.fillText("TAP CARD TO SUMMON 3D CAKE ON DESK", W * 0.5, by + bh - 98);
+    ctx.fillText(
+      state.cakeWished ? "WISH SEALED · TAP CARD TO RELIGHT CAKE" : "TAP CARD TO SUMMON 3D CAKE ON DESK",
+      W * 0.5,
+      by + bh - 98
+    );
+
+    if (!state.cakeActive) {
+      rec.hotspots.push({
+        id: "summonCake",
+        x: bx,
+        y: by,
+        w: bw,
+        h: bh,
+        label: state.cakeWished
+          ? "点击再次点亮 3D 生日蛋糕 / Click to Relight 3D Cake"
+          : "点击唤出 3D 生日蛋糕 / Click to Summon 3D Cake",
+      });
+    }
   } else if (pageNum === 7) {
     drawPaperBase(
       ctx,
@@ -3499,6 +3522,7 @@ function finishSheetEjection(pageNum) {
 }
 
 function clearAllSheets() {
+  state.cakeWished = false;
   exitInspect();
   for (const s of state.sheets) {
     state.worldGroup.remove(s.mesh);
@@ -3523,7 +3547,7 @@ function clearAllSheets() {
    3D SHEET ZOOM-IN INSPECTION & PAGE 6 CAKE ACTIVATION
    ========================================================================== */
 
-function inspectSheet(pageNum) {
+function inspectSheet(pageNum, { showCake = true } = {}) {
   const s = state.sheets.find((x) => x.pageNum === pageNum && x.settled);
   if (!s) return false;
 
@@ -3541,18 +3565,20 @@ function inspectSheet(pageNum) {
     }
   }
 
+  const wantCake = pageNum === 6 && Boolean(showCake);
   state.inspectedPage = pageNum;
+  state.cakeActive = wantCake;
   state.inspectPanZ = 0;
   state.inspectPanZTarget = 0;
   state.inspectZoom = 1.0;
   state.inspectZoomTarget = 1.0;
   clearHover();
 
-  // Refresh canvas so footer nav pills reflect latest receivedCount
+  // Refresh canvas so footer nav pills & Page 6 hotspots reflect latest state
   renderSheetCanvas(pageNum);
 
   if (state.cakeRig) {
-    if (pageNum === 6) {
+    if (wantCake) {
       const liftSurfaceY = getTopStackY() + INSPECT_LIFT_CLEARANCE + 0.008;
       state.cakeRig.group.position.set(SLOT_X, liftSurfaceY, SLOT_Z + PAPER_L * 0.5 + INSPECT_Z_SHIFT);
       state.cakeRig.setActive(true);
@@ -3564,6 +3590,48 @@ function inspectSheet(pageNum) {
   return true;
 }
 
+function dismissCakeToPaper({ wished } = {}) {
+  if (typeof wished === "boolean") {
+    state.cakeWished = wished;
+  }
+  state.cakeActive = false;
+  state.inspectPanZTarget = 0;
+  state.inspectZoomTarget = 1.0;
+  if (state.cakeRig) {
+    state.cakeRig.setActive(false);
+    state.cakeRig.setHoveredCandle(null);
+  }
+  clearHover();
+  if (state.sheetRecords[6]) {
+    state.sheetRecords[6].hoveredHotspot = null;
+    renderSheetCanvas(6);
+  }
+}
+
+function summonCake() {
+  if (state.inspectedPage !== 6) {
+    return inspectSheet(6, { showCake: true });
+  }
+  state.cakeActive = true;
+  state.inspectPanZTarget = 0;
+  state.inspectZoomTarget = 1.0;
+  clearHover();
+  if (state.sheetRecords[6]) {
+    state.sheetRecords[6].hoveredHotspot = null;
+    renderSheetCanvas(6);
+  }
+  if (state.cakeRig) {
+    const liftSurfaceY = getTopStackY() + INSPECT_LIFT_CLEARANCE + 0.008;
+    state.cakeRig.group.position.set(SLOT_X, liftSurfaceY, SLOT_Z + PAPER_L * 0.5 + INSPECT_Z_SHIFT);
+    state.cakeRig.setActive(true);
+  }
+  return true;
+}
+
+function isCakeActive() {
+  return Boolean(state.inspectedPage === 6 && state.cakeActive);
+}
+
 function exitInspect() {
   if (state.inspectedPage !== null) {
     const prevRec = state.sheetRecords[state.inspectedPage];
@@ -3573,6 +3641,7 @@ function exitInspect() {
     }
   }
   state.inspectedPage = null;
+  state.cakeActive = false;
   state.inspectPanZTarget = 0;
   state.inspectZoomTarget = 1.0;
   if (state.cakeRig) {
@@ -3886,8 +3955,8 @@ function setPointerRay(clientX, clientY) {
 function updateHoverAt(clientX, clientY) {
   if (!setPointerRay(clientX, clientY)) return;
 
-  // Mode A: Inspecting Page 6 (3D Birthday Cake on the desk)
-  if (state.inspectedPage === 6) {
+  // Mode A: Inspecting Page 6 (3D Birthday Cake actively raised on the desk)
+  if (state.inspectedPage === 6 && state.cakeActive) {
     const candleMeshes = state.cakeRig ? state.cakeRig.getCandleHitMeshes() : [];
     if (candleMeshes.length > 0) {
       const candleHits = _raycaster.intersectObjects(candleMeshes, false);
@@ -4053,8 +4122,8 @@ function updateHoverAt(clientX, clientY) {
 function handleClickAt(clientX, clientY) {
   if (!setPointerRay(clientX, clientY)) return;
 
-  // Mode A: Page 6 (3D Birthday Cake on the desk)
-  if (state.inspectedPage === 6) {
+  // Mode A: Page 6 (3D Birthday Cake actively raised on the desk)
+  if (state.inspectedPage === 6 && state.cakeActive) {
     // 1. Check lit 3D candle flame hit targets first!
     if (state.cakeRig) {
       const candleMeshes = state.cakeRig.getCandleHitMeshes();
@@ -4260,7 +4329,7 @@ function init() {
     state.dragLastY = e.clientY;
     state.dragMoved = false;
     state.lastPointerType = e.pointerType || "mouse";
-    if (!state.inspectedPage || state.inspectedPage === 6) {
+    if (!state.inspectedPage || (state.inspectedPage === 6 && state.cakeActive)) {
       canvas.style.cursor = "grabbing";
     }
   });
@@ -4292,7 +4361,7 @@ function init() {
       state.dragLastY = e.clientY;
 
       if (!state.introActive && state.dragMoved) {
-        if (state.inspectedPage === 6 && state.cakeRig) {
+        if (state.inspectedPage === 6 && state.cakeActive && state.cakeRig) {
           // Horizontal drag rotates the 3D cake turntable smoothly!
           state.cakeRig.addDragRotation(dx);
         } else if (state.inspectedPage !== null) {
@@ -4464,7 +4533,7 @@ function animate(now) {
       state.introActive = false;
       fireIntroComplete();
     }
-  } else if (state.inspectedPage === 6) {
+  } else if (state.inspectedPage === 6 && state.cakeActive) {
     const breathY = Math.sin(t * 0.85) * 0.012;
     computeInspectCakePose(state.parallaxX * 0.35, state.parallaxY * 0.35, breathY, _tmpPos, _tmpTgt);
     const camAlpha = dampAlpha(5.2, dt);
@@ -4508,8 +4577,9 @@ function animate(now) {
   }
 
   // ---- 2. ATMOSPHERIC LIGHTING BLENDS (PAGE 6 CANDLELIGHT DIMMING & PAPER LIGHT TABLE) ----
-  const targetCakeDim = state.inspectedPage === 6 ? 1 : 0;
-  const targetPaperRead = state.inspectedPage !== null && state.inspectedPage !== 6 ? 1 : 0;
+  const isCakePortrait = state.inspectedPage === 6 && state.cakeActive;
+  const targetCakeDim = isCakePortrait ? 1 : 0;
+  const targetPaperRead = state.inspectedPage !== null && !isCakePortrait ? 1 : 0;
   const lightAlpha = dampAlpha(4.4, dt);
   state.cakeDimBlend += (targetCakeDim - state.cakeDimBlend) * lightAlpha;
   state.paperReadBlend += (targetPaperRead - state.paperReadBlend) * lightAlpha;
@@ -4773,6 +4843,9 @@ window.FaxMachine3D = {
   finishSheetEjection,
   clearAllSheets,
   inspectSheet,
+  dismissCakeToPaper,
+  summonCake,
+  isCakeActive,
   exitInspect,
   getInspectedPage,
   toggleSheetDecode,
